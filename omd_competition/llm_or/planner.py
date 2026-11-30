@@ -20,11 +20,14 @@ import urllib.error
 
 import urllib.request
 
+from .context_map import compact_map
+from .mission import control_status
+from .kinematics import shot_feasibility
 from . import GOAL_SCHEMA
 
 from .goals import parse_plan
 
-from .state import contact_domain, contact_rejection, contacts, live_units, public_brief, weapon_options
+from .state import contact_domain, contact_rejection, contacts, live_units, public_brief, weapon_options, fire_candidates, platform_target
 
 from ..transport import strict_loads
 
@@ -46,9 +49,35 @@ Use keys from allowed_reserve_weapon_refs_by_unit[unit_id], never ammunition
 names, short labels, or another unit's weapons. Values are JSON integers,
 not strings, floats, booleans, lists, or null. Omit it or use {} for no reserve.
 Navigation type alone never prohibits fire. Use cease_fire to prohibit fire.
+IMPORTANT: engage EXCLUSIVELY locks that unit to target_id, rejecting all other
+contacts until you replan. For area defence, use allow so the optimizer can
+intercept a more urgent compatible contact immediately; navigation can still
+track a selected contact. Use exclusive engage when identification or task
+constraints require it, not as a generic synonym for permission to fire.
+Optimize the published competition score, not the number of commands. The
+controller endpoint is critical: its destruction can stop all orders and contact
+delivery. Use observed endpoint telemetry when a legacy brief labels another
+endpoint. Distribute coverage around weighted facilities and the control node.
+Do not chase every lure away from defended sites. With no contacts, allocate
+sensor/guard sectors rather than repeatedly assigning every boat an idle hold.
+Maintain the public initial sensing altitude unless a deliberate 3D waypoint is
+needed. The lower optimizer honours waypoint altitude; low altitude can hide
+contacts behind public terrain. Preserve coverage through the published waves.
+Firing feasibility uses contact motion and missile lifetime, not just maximum
+range. Unknown velocity is explicitly marked, not evidence of a stationary
+target. Arrival windows and nominal hit parameters are proxies, not guarantees.
+Use execution feedback to reconsider an exclusive target that repeatedly fails
+to launch. Do not equate a failed launch or expired flight window with a kill.
 The executor selects a valid weapon and current native contact handle; queueing
 does not prove launch or hit. Track disappearance does not prove neutralization.
 Do not invent enemy identities, hidden health, future routes or weapon options.
+Public contacts with estimated_contact_kind=flight are flying munitions, not
+platforms. This engine's fire_weapon cannot attack them. They remain visible as
+hazard evidence, but MUST NOT be target_id. Aim at authorized platform contacts.
+Protecting a facility does not mean moving every unit to its coordinates or the
+objective at [0,0]. Preserve distinct outer guard/sensor sectors, using
+guard_reference_by_unit as a reference when there is no actionable platform.
+Choose deliberate departures from that layout only to address observed threats.
 For each unit, target_id MUST come from compatible_target_ids_by_unit[unit_id].
 When that list is empty, choose a target-free hold/reserve/return/waypoint goal
 and omit target_id or set it to null. Never assign an air contact to a unit
@@ -62,13 +91,39 @@ def planning_context(brief, obs, memory, previous):
               'own_weapon_options', 'own_initial_ammunition', 'planned_waves',
               'energy_contract', 'contact_judgment_contract',
               'planned_threat_counts', 'adjudication_tick', 'duration_ticks',
-              'task_success_criteria', 'navigation_map')
+              'task_success_criteria', 'navigation_map', 'facility_weights',
+              'score_components', 'score_formula', 'performance_scoring',
+              'communication_contract', 'visibility_contract', 'own_assets')
     task = {key: projected[key] for key in fields if key in projected}
+    task['own_weapon_options'] = {u['entity_id']: weapon_options(brief, u['entity_id'])
+                                  for u in live_units(brief, obs)}
+    # The executor retains the complete public map. Avoid sending distant
+    # coastal polygons irrelevant to this local planning horizon on every call.
+    nav = deepcopy(task.get('navigation_map', {}))
+    focus = [u['position_m'] for u in obs['own_entities']]
+    focus += [c['estimated_position_m'] for c in contacts(obs)]
+    focus += [s['position_m'] for s in task.get('protected_facilities', [])]
+    if focus and nav.get('land_regions'):
+        margin = max([10000., *[w['maximum_range_m'] for opts in task['own_weapon_options'].values() for w in opts]])
+        bounds = [min(p[i] for p in focus)-margin for i in (0, 1)] + [max(p[i] for p in focus)+margin for i in (0, 1)]
+        regions = nav['land_regions']
+        nav['land_regions'] = [region for region in regions
+            if region.get('geometry_type') != 'polygon' or not region.get('coordinates_m')
+            or not (max(p[0] for p in region['coordinates_m']) < bounds[0]
+                or min(p[0] for p in region['coordinates_m']) > bounds[2]
+                or max(p[1] for p in region['coordinates_m']) < bounds[1]
+                or min(p[1] for p in region['coordinates_m']) > bounds[3])]
+        nav['omitted_distant_regions'] = len(regions)-len(nav['land_regions'])
+        nav['scope'] = 'local planning summary; full public geometry remains enforced by executor'
+        task['navigation_map'] = nav
+    task['navigation_map'] = compact_map(nav)
     own_fields = ('entity_id', 'position_m', 'heading_deg', 'velocity_mps', 'health',
-                  'lifecycle_state', 'ammunition', 'cooldown_ticks', 'weapon_states', 'capability_flags')
+                  'lifecycle_state', 'ammunition', 'cooldown_ticks', 'weapon_states', 'capability_flags',
+                  'energy', 'energy_state', 'communication_state', 'sensor_states')
     contact_fields = ('contact_id', 'estimated_position_m', 'estimated_domain', 'domain',
                       'detected', 'confirmed', 'age_ticks', 'observed_tick', 'delivered_tick',
-                      'expiry_tick', 'track_quality', 'confidence', 'observer_entity_id')
+                      'expiry_tick', 'track_quality', 'confidence', 'observer_entity_id',
+                      'position_uncertainty_m', 'estimated_contact_kind', 'classification_confidence')
     observation = {key: obs[key] for key in ('tick', 'controlled_entity_ids')}
     observation['combat_unit_ids'] = [u['entity_id'] for u in live_units(brief, obs)]
     observation['own_entities'] = [{key: u[key] for key in own_fields if key in u} for u in obs['own_entities']]
@@ -76,9 +131,33 @@ def planning_context(brief, obs, memory, previous):
         observation[name] = [{key: c[key] for key in contact_fields if key in c} for c in obs.get(name, [])]
     context = {'public_brief': task, 'observation': observation, 'execution_memory': memory,
                'previous_plan': previous.as_dict() if previous else None}
+    context['control_status'] = control_status(brief, obs)
+    initial = {a['entity_id']: a['initial_position_m'] for a in projected.get('own_assets', [])}
+    context['guard_reference_by_unit'] = {
+        u['entity_id']: {'position_m': initial.get(u['entity_id'], u['position_m']),
+            'stationary_intercept_upper_bounds_m': {w['weapon_ref']: min(w['maximum_range_m'],
+                w['missile_cruise_speed_mps']*w['missile_max_flight_ticks'])
+                for w in weapon_options(brief, u['entity_id'])}}
+        for u in live_units(brief, obs)}
+    own = {u['entity_id']: u for u in live_units(brief, obs)}
+    visible = {c['contact_id']: c for c in contacts(obs)}
+    motion = memory.get('contact_motion', {})
+    feasible, rejected = [], {}
+    for row in fire_candidates(brief, obs):
+        uid, cid, ref = row['unit_id'], row['contact_id'], row['weapon_ref']
+        weapon = next(w for w in weapon_options(brief, uid) if w['weapon_ref'] == ref)
+        estimate = shot_feasibility(own[uid], visible[cid], weapon, motion.get(cid))
+        reason = row['reason'] or estimate['reason']
+        if reason:
+            rejected[reason] = rejected.get(reason, 0)+1
+        else:
+            feasible.append({'unit_id': uid, 'contact_id': cid, 'weapon_ref': ref,
+                'intercept_seconds': estimate['intercept_seconds'], 'motion_fitted': estimate['motion_fitted']})
+    context['public_fire_feasibility'] = {'eligible_edges': feasible, 'rejection_counts': rejected,
+        'scope': 'public preflight only; LLM constraints, actual launch and hit remain separate'}
     context['compatible_target_ids_by_unit'] = {
         unit['entity_id']: [c['contact_id'] for c in contacts(obs)
-                           if any(contact_domain(c) in w['target_domains']
+                           if platform_target(c) and any(contact_domain(c) in w['target_domains']
                                   for w in weapon_options(brief, unit['entity_id']))]
         for unit in live_units(brief, obs)}
     context['allowed_reserve_weapon_refs_by_unit'] = {

@@ -27,7 +27,7 @@ class PublicTracks:
         self.aliases = DeferredAliases({'maximum_age_ticks': 8,
             'maximum_sample_gap_ticks': 8, 'position_tolerance_m': 5.,
             'velocity_tolerance_mps': 2.})
-        self.domains, self.current, self.provisional = {}, [], []
+        self.domains, self.kinds, self.current, self.provisional = {}, {}, [], []
         self.budget_parents = {}
         self.last_tick = -1
 
@@ -64,6 +64,7 @@ class PublicTracks:
         self.current = contacts(obs)
         for row in self.current:
             self.domains[row['contact_id']] = contact_domain(row)
+            self.kinds[row['contact_id']] = row.get('estimated_contact_kind')
         self.aliases.proposals = []
         self.aliases.observe(self.current, tick)
         estimates, sources = {}, {}
@@ -82,7 +83,8 @@ class PublicTracks:
                 continue
             a, b = estimates[first], estimates[second]
             ra, rb = a[0], b[0]
-            if ra == rb or sources[ra] & sources[rb] or self.domains.get(first) != self.domains.get(second):
+            if (ra == rb or sources[ra] & sources[rb] or self.domains.get(first) != self.domains.get(second)
+                    or self.kinds.get(first) != self.kinds.get(second)):
                 continue
             if a[4] is not None or b[4] is not None:
                 continue  # Fitted motion must pass the current-time residual/velocity gates below.
@@ -95,6 +97,7 @@ class PublicTracks:
                 rb, sb, tb, pb, fb = b
                 if (ra == rb or sa == sb or sources[ra] & sources[rb]
                         or self.domains.get(first) != self.domains.get(second)
+                        or self.kinds.get(first) != self.kinds.get(second)
                         or abs(ta - tb) > 8 or (fa is None and fb is None)):
                     continue
                 if fa and fb:
@@ -155,3 +158,7 @@ class PublicTracks:
             handle = row['contact_id']
             groups.setdefault(self.budget_key(handle), []).append(handle)
         return {'groups': list(groups.values()), 'reservation_only_links': list(self.provisional)}
+
+    def motion_snapshot(self):
+        return {row['contact_id']: self.estimate(row['contact_id'], self.last_tick)
+                for row in self.current}

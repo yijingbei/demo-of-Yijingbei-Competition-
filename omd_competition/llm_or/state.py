@@ -40,6 +40,13 @@ def contacts(obs):
     return [result[k] for k in sorted(result)]
 
 
+def platform_target(contact):
+    # The public DTO explicitly distinguishes sensor flights from platforms.
+    # Native fire_weapon resolves only platforms. Legacy DTOs without this
+    # field remain eligible for the other public checks.
+    return contact.get('estimated_contact_kind') != 'flight'
+
+
 def contact_domain(contact):
     declared = contact.get('estimated_domain', contact.get('domain'))
     if declared in {'air', 'surface', 'land'}:
@@ -64,6 +71,8 @@ def speed_limit(brief, entity):
 
 def contact_rejection(brief, obs, contact):
     tick, config = obs['tick'], brief['defence']
+    if not platform_target(contact):
+        return 'non_platform_flight_contact'
     age = contact.get('age_ticks')
     if contact.get('detected') is not True or contact.get('confirmed') is not True:
         return 'unconfirmed'

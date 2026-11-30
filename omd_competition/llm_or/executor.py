@@ -8,13 +8,15 @@ import math
 from types import SimpleNamespace
 from collections import deque
 
+from .kinematics import shot_feasibility
+from .mission import control_status, shot_utility
 from .tracks import PublicTracks
 from .flight_levels import optimize_flight_levels
 from .beliefs import FlightBeliefMemory
 from .navigation import optimize_motion, angle_delta
 
 from .optimization.model import AssignmentProblem, Edge
-from .optimization.solvers import SizeAwareSolver, Status, validate_result
+from .optimization.solvers import MatchingSolver, Status, validate_result
 from .actions import navigation_batch
 from omd_competition.coastal_navigation import CoastalRouter
 from .goals import parse_plan
@@ -26,7 +28,7 @@ from .state import (contacts, fire_candidates, live_units,
 class OptimizationExecutor:
     def __init__(self, brief, budget=.03):
         self.brief = brief
-        self.solver = SizeAwareSolver(time_limit=budget, node_limit=20000)
+        self.solver = MatchingSolver()
         self.router = CoastalRouter(brief.get('navigation_map', {}).get('land_regions', []))
         self.last_diagnostics = {}
         self.tracks = PublicTracks()
@@ -52,89 +54,103 @@ class OptimizationExecutor:
 
     def context_memory(self):
         return {**self.memory.snapshot(), 'contact_associations': self.tracks.snapshot(),
+                'contact_motion': self.tracks.motion_snapshot(),
                 'navigation_feedback': dict(self.feedback)}
 
     def _assignment(self, obs, goals):
         units = live_units(self.brief, obs)
         own = {u['entity_id']: u for u in units}
+        visible = {c['contact_id']: c for c in contacts(obs)}
         policies = {uid: {w['weapon_ref']: w for w in weapon_options(self.brief, uid)} for uid in own}
         committed = Counter(self.tracks.budget_key(s['contact_id']) for s in self.memory.shots.values())
         pending = {s['unit_id'] for s in self.memory.shots.values() if s['status'] == 'pending'}
         pending_ammo = Counter((s['unit_id'], s['ammunition_ref']) for s in self.memory.shots.values()
                                if s['status'] == 'pending')
         eligible, rejected = [], Counter()
-        for row in fire_candidates(self.brief, obs):
+        control_available = control_status(self.brief, obs)['available']
+        for original in fire_candidates(self.brief, obs):
+            row = dict(original)
             uid, cid, ref = row['unit_id'], row['contact_id'], row['weapon_ref']
             goal, weapon = goals[uid], policies[uid][ref]
             reason = row['reason']
+            if reason is None and not control_available:
+                reason = 'owned_controller_unavailable'
             if reason is None and goal.engagement_mode == 'cease_fire':
                 reason = 'llm_cease_fire'
             if reason is None and goal.engagement_mode == 'engage' and self.tracks.key(goal.target_id) != self.tracks.key(cid):
                 reason = 'llm_assigned_other_contact'
             if reason is None and uid in pending:
                 reason = 'awaiting_execution_receipt'
+            if reason is None and self.memory.retry_blocked(uid, ref, cid, obs['tick'], self.tracks.key):
+                reason = 'owned_unconfirmed_launch_backoff'
             remaining = own[uid].get('ammunition', {}).get(weapon['ammunition_ref'], 0)
             remaining -= pending_ammo[uid, weapon['ammunition_ref']]
             if reason is None and remaining <= goal.reserve_rounds.get(ref, 0):
                 reason = 'llm_ammunition_reserve'
             if reason is None and committed[self.tracks.budget_key(cid)] >= goal.salvo_cap:
                 reason = 'llm_inflight_cap'
+            if reason is None:
+                row['interception'] = shot_feasibility(own[uid], visible[cid], weapon,
+                                                       self.tracks.estimate(cid, obs['tick']))
+                reason = row['interception']['reason']
             if reason:
                 rejected[reason] += 1
             else:
                 eligible.append(row)
-        # Contact slots represent simultaneous game commands, not invented targets.
-        slots, priorities, edges, payloads = [], {}, {}, {}
-        coverage_scale = 5 * len(units) + 1
+        slots, priorities, edges, payloads, utilities = [], {}, {}, {}, {}
+        # Reparameterize optional assignment as maximizing net mission utility:
+        # cost(edge)=R-U(edge); unserved penalty=R. Every edge remains >=0,
+        # including those with negative utility, so the exact verifier is valid.
+        reward, scale = 100000, 10000
         for track in sorted({self.tracks.budget_key(r['contact_id']) for r in eligible}):
             rows = [r for r in eligible if self.tracks.budget_key(r['contact_id']) == track]
-            cap = max(goals[r['unit_id']].salvo_cap for r in rows) - committed[track]
+            cap = max(goals[r['unit_id']].salvo_cap for r in rows)-committed[track]
             cap = min(cap, len({r['unit_id'] for r in rows}))
             for index in range(cap):
                 tid = f'slot-{len(slots)}'
                 slots.append(SimpleNamespace(task_id=tid, mandatory=False))
-                weight = max(1, min(5, math.ceil(max(goals[r['unit_id']].priority for r in rows))))
-                # A new target's first allocation outranks extra allocations to
-                # already-covered tracks, even if their flight time is shorter.
-                priorities[tid] = weight * (coverage_scale if committed[track] == 0 and index == 0 else 1)
+                priorities[tid] = reward
                 for row in rows:
-                    uid, ref = row['unit_id'], row['weapon_ref']
+                    uid, ref, cid = row['unit_id'], row['weapon_ref'], row['contact_id']
                     goal, weapon = goals[uid], policies[uid][ref]
-                    cid = row['contact_id']
-                    if committed[track] + index >= goal.salvo_cap:
+                    if committed[track]+index >= goal.salvo_cap:
                         continue
-                    flight = row['distance_m'] / max(1., weapon['missile_cruise_speed_mps'])
-                    cost = math.ceil(flight * 10) + (50 if goal.preferred_weapon_ref and ref != goal.preferred_weapon_ref else 0)
-                    cost += index
+                    estimate = self.tracks.estimate(cid, obs['tick'])
+                    utility = shot_utility(self.brief, obs, visible[cid], weapon, goal,
+                        row['interception']['intercept_seconds'], estimate, committed[track]+index)
+                    cost = reward-round(scale*utility['net_utility'])
+                    if cost < 0:
+                        raise RuntimeError('mission utility exceeds declared assignment bound')
                     key = uid, tid
                     if key not in edges or cost < edges[key].cost:
                         edges[key] = Edge(uid, tid, obs['tick'], 0, 0., 0, cost, 0)
                         payloads[key] = {'weapon_ref': ref, 'contact_id': cid}
-        # Retain original per-unit permission for ordered team slots.
-        # Bound the declared finite problem during saturated observations.
-        keep = set(sorted(priorities, key=lambda t: (-priorities[t], t))[:16])
+                        utilities[key] = {**utility, **row['interception']}
+        ranking = {t: max((reward-e.cost for e in edges.values() if e.task_id == t), default=0)
+                   for t in priorities}
+        keep = set(sorted(priorities, key=lambda t: (-ranking[t], t))[:16])
         slots = [s for s in slots if s.task_id in keep]
-        priorities = {t:v for t,v in priorities.items() if t in keep}
-        edges = {k:v for k,v in edges.items() if k[1] in keep}
+        priorities = {t: v for t, v in priorities.items() if t in keep}
+        edges = {k: v for k, v in edges.items() if k[1] in keep}
         agents = [SimpleNamespace(agent_id=uid) for uid in sorted(own)]
-        upper = sum(max([0, *[e.cost for e in edges.values() if e.agent_id == a.agent_id]]) for a in agents)
         problem = AssignmentProblem(SimpleNamespace(agents=agents, tasks=slots),
                                     SimpleNamespace(task_priorities=priorities), edges, [],
-                                    {a.agent_id: 0 for a in agents}, upper + 1, 0,
-                                    travel_model='ie-game-command-slots@1')
+                                    {a.agent_id: 0 for a in agents}, 1, 0,
+                                    travel_model='public-mission-interception-slots@2')
         result = self.solver.solve(problem)
         validate_result(problem, result)
         if result.status not in (Status.FEASIBLE, Status.OPTIMAL):
             raise RuntimeError('game action optimization did not find a feasible assignment')
         fires = [(uid, payloads[uid, tid]) for uid, tid in result.assignments.items()]
-        # Recheck against the original public candidate table, not just solver edges.
         valid = {(r['unit_id'], r['weapon_ref'], r['contact_id']) for r in eligible}
         if any((uid, p['weapon_ref'], p['contact_id']) not in valid for uid, p in fires):
             raise RuntimeError('optimized game action failed public validation')
         return fires, {'assignment': result.as_dict(), 'eligible_pairs': len(eligible),
-                       'rejected_pairs': dict(rejected), 'candidate_slots': len(slots),
-                       'contact_associations': self.tracks.snapshot(),
-                       'objective_version': 'bounded-coverage-original-cap-permissions@11'}
+            'rejected_pairs': dict(rejected), 'candidate_slots': len(slots),
+            'selected_shot_utility': {uid: utilities[uid, tid] for uid, tid in result.assignments.items()},
+            'contact_associations': self.tracks.snapshot(),
+            'objective_version': 'public-mission-marginal-utility@12'}
+
 
     def _movement(self, own, goal, visible):
         uid, pos = own['entity_id'], own['position_m']
@@ -142,6 +158,10 @@ class OptimizationExecutor:
         target = goal.position_m or pos
         if goal.goal_type in {'intercept', 'track'}:
             center = visible[goal.target_id]['estimated_position_m']
+            estimate = self.tracks.estimate(goal.target_id, self.tracks.last_tick)
+            if estimate and estimate['motion_fitted'] and goal.goal_type == 'intercept':
+                lead = min(20., math.dist(pos, estimate['position_m'])/max(1., speed_limit(self.brief, uid)))
+                center = [estimate['position_m'][i]+estimate['velocity_mps'][i]*lead for i in range(3)]
             delta = [pos[i] - center[i] for i in (0, 1)]
             distance = math.hypot(*delta)
             radius = min(max(distance, max(0., goal.standoff_m - goal.radius_m)), goal.standoff_m + goal.radius_m)
@@ -174,11 +194,13 @@ class OptimizationExecutor:
             uid = own['entity_id']
             if own.get('capability_flags', {}).get('dynamics', True):
                 payloads[uid], navigation[uid] = self._movement(own, goals[uid], visible)
-        levels, flight_diagnostics = optimize_flight_levels(self.brief, obs)
+        levels, flight_diagnostics = optimize_flight_levels(self.brief, obs, goals)
         for uid, height in levels.items():
             if uid in payloads:
                 payloads[uid]['altitude_m'] = height
                 navigation[uid]['flight_levels'] = flight_diagnostics
+        if not control_status(self.brief, obs)['available']:
+            payloads, fires = {}, []
         batch = navigation_batch(obs, payloads, fires)
         self.last_diagnostics = {**diagnostics, 'requested_shots': len(fires), 'navigation': navigation}
         return batch

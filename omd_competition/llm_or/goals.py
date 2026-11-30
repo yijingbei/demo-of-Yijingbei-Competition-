@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass, field
 import math
 
 from . import GOAL_SCHEMA
-from .state import contact_domain, contacts, live_units, weapon_options
+from .state import contact_domain, contacts, live_units, weapon_options, platform_target
 
 GOAL_TYPES = ('intercept', 'track', 'hold', 'reserve', 'waypoint', 'return', 'disengage')
 ENGAGEMENT_MODES = ('cease_fire', 'allow', 'engage')
@@ -92,6 +92,8 @@ def parse_plan(data, brief, obs):
         if target is not None or needs_target:
             if type(target) is not str or target not in visible:
                 raise ValueError('goal target is not a current authorized contact')
+            if not platform_target(visible[target]):
+                raise ValueError('goal target is a flight contact, not a platform fire target')
             if not any(contact_domain(visible[target]) in w['target_domains'] for w in options):
                 raise ValueError('goal target has no compatible weapon')
         position = row.get('position_m')

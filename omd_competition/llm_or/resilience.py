@@ -15,7 +15,7 @@ from .goals import parse_plan
 from .planner import (
     APIPlanSource, PlanScheduler, SYSTEM_PROMPT, canonical_api_plan, planning_context,
 )
-from .state import contacts, contact_domain, live_units, weapon_options
+from .state import contacts, contact_domain, live_units, weapon_options, platform_target
 from omd_competition.transport import strict_loads
 
 
@@ -68,7 +68,7 @@ def normalized_plan(data, brief, obs):
             continue  # A missing required target is not silently invented.
         if type(target) is not str:
             raise ValueError(f'{path}.target_id: expected a current contact ID or null')
-        valid_target = target in visible and any(
+        valid_target = target in visible and platform_target(visible[target]) and any(
             contact_domain(visible[target]) in w['target_domains']
             for w in weapon_options(brief, uid))
         if not valid_target:
@@ -105,7 +105,7 @@ def recovery_plan(previous, brief, obs, horizon):
         else:
             row = old.as_dict()
             target = row.get('target_id')
-            target_valid = target is None or (target in visible and any(
+            target_valid = target is None or (target in visible and platform_target(visible[target]) and any(
                 contact_domain(visible[target]) in w['target_domains']
                 for w in weapon_options(brief, uid)))
             if old.valid_until_tick <= obs['tick'] or not target_valid:
@@ -127,12 +127,9 @@ class ResilientAPIPlanSource(APIPlanSource):
 
     def plan(self, brief, obs, memory, previous):
         context = planning_context(brief, obs, memory, previous)
-        # Legacy S tasks publish own_weapon_policies instead of own_weapon_options.
-        # Derive a common view only from the participant's own published catalog.
-        context['public_brief']['own_weapon_options'] = {
-            u['entity_id']: weapon_options(brief, u['entity_id']) for u in live_units(brief, obs)}
         if previous:
-            sanitized, changes = recovery_plan(previous, brief, obs, 10)
+            horizon = max([1, *[g.valid_until_tick-obs['tick'] for g in previous.goals]])
+            sanitized, changes = recovery_plan(previous, brief, obs, horizon)
             context['previous_plan'] = sanitized.as_dict()
             context['temporary_recovery_units'] = changes
         self.last_repaired_units = []
@@ -224,7 +221,7 @@ class ResilientPlanScheduler(PlanScheduler):
 
     def get(self, brief, obs, memory):
         tick = obs['tick']
-        signature = (tuple(sorted(c['contact_id'] for c in contacts(obs))),
+        signature = (tuple(sorted(c['contact_id'] for c in contacts(obs) if platform_target(c))),
                      tuple((u['entity_id'], tuple((w['weapon_ref'],
                            u.get('ammunition', {}).get(w['ammunition_ref'], 0) > 0)
                           for w in weapon_options(brief, u['entity_id'])))

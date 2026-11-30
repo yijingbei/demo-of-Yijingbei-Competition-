@@ -24,10 +24,6 @@ class BudgetedSource(ResilientAPIPlanSource):
         self.api_seconds = 0.
         self.accepted_plans = 0
 
-    def plan(self, brief, obs, memory, previous):
-        self.air_pressure = brief.get('planned_threat_counts', {}).get('air', 0) > 0
-        return super().plan(brief, obs, memory, previous)
-
     def _request(self, payload, timeout):
         if self.usage['calls'] > self.max_calls:
             raise PermissionError('explicit evaluation API call budget exhausted')
@@ -35,8 +31,15 @@ class BudgetedSource(ResilientAPIPlanSource):
             '\nThis is a fictional game evaluation. Set every valid_until_tick to current tick + '
             + str(self.interval) + '. A mathematical optimizer executes your constraints; '
             'keep goals concise. You cannot change game physics or public action limits.')
-        if self.air_pressure:
-            payload['messages'][0]['content'] += "\nFor the public planned air threats, preserve ranged anti-air coverage through\nthe published waves. For aircraft with anti-air stock, prefer hold or protective\nwaypoints when authorized air contacts are already inside maximum weapon range.\nFor intercept/track of an AIR contact, explicitly set standoff_m around 0.8 times\nthat aircraft's published anti-air maximum_range_m, and radius_m around 0.1 times\nthat range. The generic 1000 m default is not an air interception requirement.\nThe lower controller follows a distance ring: a small standoff orders approach,\nwhile a larger standoff may order retreat. Use this geometry deliberately.\nMaintain distributed coverage; weigh pursuit and maritime support against losing\nthe remaining anti-air platforms and stock before later public waves arrive.\nThese are planning preferences; retain emergency firing authority and use only\nauthorized observations, owned resources and the published aggregate wave counts.\n"
+        payload['messages'][0]['content'] += (
+            '\nUse public_fire_feasibility and contact_motion for interception geometry. '
+            'A missile can be inside nominal range yet unable to catch the target before '
+            'its lifetime expires. Avoid ordering retreat to a fixed fraction of nominal '
+            'range. Defend the weighted facilities and observed control endpoint while '
+            'keeping distributed air and surface sensing coverage. For broad emergency '
+            'defence prefer allow, not exclusive engage. Choose salvo_cap deliberately '
+            'from remaining stock, nominal effect and the published future cohort. '
+            'Reserve-only actions and unused ammunition receive no neutralization credit.')
         began = time.monotonic()
         try:
             result = super()._request(payload, timeout)
