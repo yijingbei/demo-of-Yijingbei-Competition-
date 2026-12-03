@@ -728,14 +728,7 @@ class NativeDynamicsAdapterV2:
         target = self._require_kinematic_command(command)
         minimum = float(self._parameters.get("min_altitude_m", 0.0))
         maximum = float(self._parameters.get("max_altitude_m", 3000.0))
-        if not minimum <= target.target_vertical_m <= maximum:
-            raise _error(
-                "dynamics.command_invalid",
-                ("command", "target_vertical_m"),
-                target.target_vertical_m,
-                "UAV vertical target is outside configured metre bounds",
-                "command an altitude within the resolved dynamics parameters",
-            )
+        altitude_m = min(max(target.target_vertical_m, minimum), maximum)
         speed = math.hypot(state.velocity_mps[0], state.velocity_mps[1])
         source = UAVState(
             position=state.position_m,
@@ -747,7 +740,7 @@ class NativeDynamicsAdapterV2:
             UAVCommand(
                 heading_deg=target.target_heading_deg,
                 speed_mps=min(target.target_speed_mps, 80.0),
-                altitude_m=min(target.target_vertical_m, 3000.0),
+                altitude_m=altitude_m,
             ),
             tick_seconds=tick_seconds,
             max_turn_rate_deg_s=float(self._parameters.get("max_turn_rate_deg_s", 30.0)),
