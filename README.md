@@ -55,6 +55,18 @@
 
 参赛程序用 UTF-8 JSONL 处理 `reset`、`act`、`close`。可先用最小程序验证接口，再参考 IE15 的独立基线程序替换决策逻辑。[选手接口](docs/participant-guide.md) · [最小程序](examples/minimal_agent.py) · [IE15 参考程序](examples/buoy_identify_reference.py)
 
+### HTTP 随机策略示例
+
+示例用 Python 标准库提供 `/healthz`、`/reset`、`/act` 和 `/close`，可在 CPU 沙箱运行，无需模型 API Key。当场景允许 `hold` 且观测中有可控单位时，示例在不发新指令和让一个可控单位保持之间随机选择。相同请求会得到相同选择。
+
+在仓库根目录运行以下命令启动服务。
+
+```sh
+python3 -u examples/serve_agent_random/serve_agent.py
+```
+
+服务默认监听 `0.0.0.0:8700`。在 Delta 创建 CPU 沙箱后，上传 `examples/serve_agent_random/` 并启动脚本，映射端口 `8700`，再用返回的 `public_url` 在赛事官网发起连通性测试。上传命令、端口映射和替换策略的步骤见[完整部署说明](examples/serve_agent_random/README.md)。
+
 ## 仓库结构
 
 ```text
@@ -76,7 +88,7 @@
 │   └── patches/                 # 随包引擎补丁及其来源记录
 ├── plugins/html_replay/         # 逐帧记录、离线导出与播放器源码
 ├── visualization/               # 规则和 Hybrid 的现成回放
-├── examples/                    # 最小 Agent、提交清单和 IE15 参考程序
+├── examples/                    # 最小 Agent、HTTP 服务、提交清单和 IE15 参考程序
 └── docs/                        # 选手接口和 Hybrid 运行说明
 ```
 
