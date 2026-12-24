@@ -1,6 +1,6 @@
 # Hybrid 基线
 
-六个场景共用 `HybridCommander` 和 `AirLanePlanner(adaptive)`。每 30 tick 依据公开观测摘要产生一次相同格式的 JSON 规划指令，并由规则执行器逐步生成动作。模型超时均为 25 秒，输出上限 220 token，连续三次失败后采用默认指令。
+九个场景共用 `HybridCommander` 和 `AirLanePlanner(adaptive)`。每 30 tick 依据公开观测摘要产生一次相同格式的 JSON 规划指令，并由规则执行器逐步生成动作。模型超时均为 25 秒，输出上限 220 token，连续三次失败后采用默认指令。
 
 常规配置请求 Qwen3.8-27B。IE15 实验配置将模型名和服务地址换为 Delta Router 上的 DeepSeek-V4-Flash。
 

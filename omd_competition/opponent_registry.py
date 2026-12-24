@@ -1,5 +1,5 @@
 """Select an explicitly registered controller, preserving the original controller."""
-SUPPORTED_S_IDS = frozenset({'IE-S2-LURE', 'IE-S10-TWO-AXIS'})
+SUPPORTED_S_IDS = frozenset({'IE-S1-FEINT', 'IE-S2-LURE', 'IE-S10-TWO-AXIS'})
 SURFACE_JUDGMENT_VARIANTS=frozenset({'buoy_identification_v1','buoy_autonomous_v2'})
 
 def select_policy(row, original_policy):

@@ -1255,3 +1255,55 @@ resources:
       sensing_height_m:
         fidelity: UNVALIDATED_COMPETITION_ABSTRACTION
         source: Visible target height above platform position; independent of collision envelope.
+- schema_version: '2.0'
+  resource_type: energy
+  id: energy.uav.competition-ie01
+  version: 1.0.0
+  engine_compatibility: '>=2.0.0,<3.0.0'
+  model_id: models.formal-data@2.0.0
+  dependencies: []
+  content:
+    compatible_platform_types:
+    - interceptor-uav
+    capacity_j: 1.0
+    idle_rate_per_second: 3.75234521575985e-05
+    motion_rate_per_meter: 2.777777777777778e-05
+    motion_speed_exponent: 2.0
+    motion_reference_speed_mps: 18.0
+    parameter_source: virtual-competition-uav-energy-20261113-v1
+    fidelity: VIRTUAL_COMPETITION_RULE
+- schema_version: '2.0'
+  resource_type: platforms
+  id: platform.interceptor-uav.energy-ie01
+  version: 1.0.0
+  engine_compatibility: '>=2.0.0,<3.0.0'
+  model_id: models.formal-data@2.0.0
+  dependencies:
+  - shape.interceptor-uav@2.0.0
+  - visual.interceptor-uav@2.0.0
+  - energy.uav.competition-ie01@1.0.0
+  content:
+    platform_type: interceptor-uav
+    domain: air
+    mobile: true
+    allowed_dynamics:
+    - dynamics.interceptor-uav@2.0.1
+    - dynamics.interceptor-uav.reference-attacker@2.0.1
+    component_slots:
+    - air-weapon
+    - sensor
+    - sensor
+    - communication
+    loadout_slots:
+    - air-weapon
+    payload_capacity_kg: 200.0
+    mass_kg: 250.0
+    energy_ref: energy.uav.competition-ie01@1.0.0
+    collision_shape_ref: shape.interceptor-uav@2.0.0
+    visualization_ref: visual.interceptor-uav@2.0.0
+    sensing_height_m: 0.5
+    parameter_annotations:
+      sensing_height_m:
+        fidelity: UNVALIDATED_COMPETITION_ABSTRACTION
+        source: Visible target height above platform position; independent of collision
+          envelope.

@@ -3,6 +3,8 @@
   "package_version": "0.6.0-dev",
   "ie_selected": [
     1,
+    2,
+    3,
     5,
     13,
     15
@@ -26,6 +28,44 @@
       "quality_status": "usv_stock2_configuration_pending_episode_validation",
       "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
       "difficulty_focus": "双向警戒、双机分工与基本交战"
+    },
+    {
+      "id": "IE-02-DUAL-THREAT",
+      "track": "interception",
+      "difficulty": "introductory",
+      "catalog": "ie_set",
+      "package": "scenarios/ie/ie-02-dual-threat",
+      "name": "双威胁防御",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "usv_stock2_configuration_pending_episode_validation",
+      "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
+      "difficulty_focus": "双机火力分配"
+    },
+    {
+      "id": "IE-03-SURFACE-RAID",
+      "track": "interception",
+      "difficulty": "introductory",
+      "catalog": "ie_set",
+      "package": "scenarios/ie/ie-03-surface-raid",
+      "name": "水面突袭",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "usv_stock2_configuration_pending_episode_validation",
+      "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
+      "difficulty_focus": "水面多泊位保护"
     },
     {
       "id": "IE-05-MULTI-AXIS",
@@ -64,6 +104,27 @@
       "quality_status": "usv_stock2_configuration_pending_episode_validation",
       "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
       "difficulty_focus": "纵深目标与岸线绕行"
+    },
+    {
+      "id": "IE-S1-FEINT",
+      "track": "interception",
+      "difficulty": "standard",
+      "catalog": "ie_s_energy_missile_v1",
+      "package": "scenarios/ie/ie-s1-feint",
+      "name": "声东击西",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "energy_v1_pending_native_validation",
+      "opponent_variant": "s_v16",
+      "import_status": "configuration_consistent_runtime_validation_pending",
+      "source_archive": "seven-scenarios-v16-20261028.zip",
+      "revision": "-energy-v1-usv-missile-v1"
     },
     {
       "id": "IE-S2-LURE",

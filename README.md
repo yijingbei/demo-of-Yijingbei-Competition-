@@ -1,6 +1,6 @@
 # Yijingbei Competition 选手示例
 
-这是一个可独立运行的竞赛示例仓库，包含六个拦截交战仿真场景、OpenMDBench 引擎、参赛程序接口、规则与 Hybrid 参考方法，以及离线可视化回放。选手可以先看对局，再在同一场景下运行基线，最后通过同一接口接入自己的程序。
+这是一个可独立运行的竞赛示例仓库，包含九个拦截交战仿真场景、OpenMDBench 引擎、参赛程序接口、规则与 Hybrid 参考方法，以及离线可视化回放。选手可以先看对局，再在同一场景下运行基线，最后通过同一接口接入自己的程序。
 
 每局由选手程序控制红方，蓝方使用场景自带的对手策略。评测器逐 tick 向选手程序发送授权观测和上步回执，接收动作，再交由引擎推进世界、判定任务并计分。
 
@@ -9,18 +9,26 @@
 
 ## 示例场景
 
+本轮新增 **IE-02 双威胁防御**、**IE-03 水面突袭**和 **IE-S1 声东击西**。运行时请使用表中的完整场景 ID。
+
 | 场景 ID | 场景 | 规则基线 | Hybrid |
 | --- | --- | --- | --- |
 | [`IE-01-SINGLE-TARGET`][ie01] | 双向协同拦截 | 支持 | 支持 |
+| [`IE-02-DUAL-THREAT`][ie02] | 双威胁防御 | 支持 | 支持 |
+| [`IE-03-SURFACE-RAID`][ie03] | 水面突袭 | 支持 | 支持 |
 | [`IE-05-MULTI-AXIS`][ie05] | 多方向接近 | 支持 | 支持 |
 | [`IE-13-DEEP-STRIKE`][ie13] | 纵深双目标突击 | 支持 | 支持 |
+| [`IE-S1-FEINT`][s1] | 声东击西 | 支持 | 支持 |
 | [`IE-S2-LURE`][s2] | 调虎离山 | 支持 | 支持 |
 | [`IE-S10-TWO-AXIS`][s10] | 双轴同时施压 | 支持 | 支持 |
 | [`IE-15-BUOY-IDENTIFICATION`][ie15] | 浮标阵中的水面威胁识别 | 专用轨迹判断 | 共用 Hybrid · DeepSeek |
 
 [ie01]: scenarios/ie/ie-01-single-target/public_brief.json
+[ie02]: scenarios/ie/ie-02-dual-threat/public_brief.json
+[ie03]: scenarios/ie/ie-03-surface-raid/public_brief.json
 [ie05]: scenarios/ie/ie-05-multi-axis/public_brief.json
 [ie13]: scenarios/ie/ie-13-deep-strike/public_brief.json
+[s1]: scenarios/ie/ie-s1-feint/public_brief.json
 [s2]: scenarios/ie/ie-s2-lure/public_brief.json
 [s10]: scenarios/ie/ie-s10-two-axis/public_brief.json
 [ie15]: scenarios/ie/ie-15-buoy-identification/public_brief.json
@@ -31,7 +39,7 @@
 
 ### 规则基线
 
-五种模式在六个场景里均可用。IE01、IE05、IE13、S2、S10 走常规拦截分支，IE15 走独立的轨迹判断分支。[基线入口](omd_competition/agent.py) · [常规规划器](omd_competition/intercept_planner.py) · [IE15 策略](omd_competition/buoy_baselines.py)
+九个场景均支持下列五种模式。IE15 使用独立的轨迹判断分支，其余八个场景使用常规拦截分支。[基线入口](omd_competition/agent.py) · [常规规划器](omd_competition/intercept_planner.py) · [IE15 策略](omd_competition/buoy_baselines.py)
 
 | 模式 | 常规拦截 | IE15 轨迹判断 |
 | --- | --- | --- |
@@ -45,7 +53,7 @@
 
 ### Hybrid 基线
 
-六个场景共用同一套 Hybrid 提示词、规划指令、`adaptive` 执行器和回退机制。模型每 30 tick 规划一次，执行器每 tick 生成动作。前五场实录使用 **Qwen3.8-27B**，IE15 实录通过 Delta Router 使用 **DeepSeek-V4-Flash**。模型请求使用 OpenAI 兼容的 Chat Completions 接口，调用证据写到本地结果目录。[运行入口](run_hybrid.py) · [常规配置](configs/hybrid.example.json) · [IE15 配置](configs/hybrid.ie15.deepseek.example.json) · [使用说明](docs/hybrid-baseline.md)
+九个场景共用同一套 Hybrid 提示词、规划指令、`adaptive` 执行器和回退机制。模型每 30 tick 规划一次，执行器每 tick 生成动作。回放合集中的 IE01、IE05、IE13、S2 和 S10 实录使用 **Qwen3.8-27B**，IE15 实录通过 Delta Router 使用 **DeepSeek-V4-Flash**。模型请求使用 OpenAI 兼容的 Chat Completions 接口，调用证据写到本地结果目录。[运行入口](run_hybrid.py) · [常规配置](configs/hybrid.example.json) · [IE15 配置](configs/hybrid.ie15.deepseek.example.json) · [使用说明](docs/hybrid-baseline.md)
 
 ### LLM＋运筹策略
 
@@ -80,7 +88,7 @@ python3 -u examples/serve_agent_random/serve_agent.py
 ├── configs/                     # Hybrid 模型服务示例配置
 ├── scenarios/
 │   ├── suite.json               # 场景 ID、目录和资产目录的索引
-│   ├── ie/                      # 六个场景包
+│   ├── ie/                      # 九个场景包
 │   └── catalog/                 # 这些场景使用的平台、地图和其他资源
 ├── omd_competition/             # 策略、评测、选手协议和引擎接入
 ├── engine/
@@ -119,21 +127,23 @@ py -3.11 -m venv .venv
 
 Linux 可用 `python3.11 -m venv .venv` 创建环境，后续命令换成 `.venv/bin/python`。
 
-运行一局规则基线：
+运行一局规则基线。下面以本轮新增的 IE-02 为例。
 
 ```powershell
-.venv\Scripts\python.exe run.py evaluate --scenario IE-01-SINGLE-TARGET --mode adaptive --seed 2026102302 --output local-results/ie01-rule --replay-format html
+.venv\Scripts\python.exe run.py evaluate --scenario IE-02-DUAL-THREAT --mode adaptive --seed 2026102302 --output local-results/ie02-rule --replay-format html
 ```
 
 启动模型服务并核对配置后，运行一局 Hybrid 基线：
 
 ```powershell
-.venv\Scripts\python.exe run_hybrid.py --config configs/hybrid.example.json --scenario IE-01-SINGLE-TARGET --seed 2026102302 --output local-results/ie01-hybrid --replay-format html
+.venv\Scripts\python.exe run_hybrid.py --config configs/hybrid.example.json --scenario IE-02-DUAL-THREAT --seed 2026102302 --output local-results/ie02-hybrid --replay-format html
 ```
 
-换场景时替换 `--scenario`，重复实验时使用新的 `--output` 路径。`result.json` 中的 `status` 是运行状态，`task_success` 是任务是否成功，`utility` 是得分。`replay.html` 可以直接离线打开。
+要运行另两个新增场景，把 `--scenario` 改为 `IE-03-SURFACE-RAID` 或 `IE-S1-FEINT`，并为每次实验指定新的 `--output` 路径。`result.json` 中的 `status` 是运行状态，`task_success` 是任务是否成功，`utility` 是得分。`replay.html` 可以直接离线打开。
 
 ## 看回放
+
+下面两份回放合集各收录原有六个场景。要看 IE-02、IE-03 或 IE-S1 的回放，可按上面的命令运行相应场景，打开输出目录中的 `replay.html`。
 
 从 GitHub 下载 HTML 原文件，在 Chrome 或 Edge 里打开，从下拉菜单切换场景。播放器使用内嵌录制数据，观看时无需启动仿真或模型服务。
 
@@ -145,5 +155,5 @@ Linux 可用 `python3.11 -m venv .venv` 创建环境，后续命令换成 `.venv
 两份合集都保留各局录制时的运行时摘要。用当前配置重新实验后，可以通过[回放插件](plugins/html_replay/README.md)把本地结果导出到新的 HTML：
 
 ```powershell
-.venv\Scripts\python.exe replay.py local-results/ie01-rule local-results/ie01-hybrid -o local-results/ie01-comparison.html
+.venv\Scripts\python.exe replay.py local-results/ie02-rule local-results/ie02-hybrid -o local-results/ie02-comparison.html
 ```

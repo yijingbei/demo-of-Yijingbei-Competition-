@@ -1,4 +1,4 @@
-"""Observation-driven opponent controller for the two S-series examples."""
+"""Observation-driven opponent controller for the S-series examples."""
 
 import hashlib
 import math
@@ -646,7 +646,49 @@ class AttackPolicy:
                 self.phase[entity] = 'start'
                 self.phase_tick[entity] = entered
             self.fire_hold.discard(entity)
-            if behaviour == 'press':
+            if behaviour == 'diversion':
+                # Continue past the lead point until detection-triggered
+                # withdrawal; the legacy lead timer is not an escape trigger.
+                lead = self._point(params, 'lead_point', pos)
+                withdraw_point = self._point(params, 'withdraw_point', lead)
+                speed_advance = self._num(params, 'speed_advance', 40.0)
+                speed_withdraw = self._num(params, 'speed_withdraw', 30.0)
+                speed_press = self._num(params, 'speed_press', speed_advance)
+                near, contact, trigger, detected = self._decoy_trigger(
+                    tick, pos, params, self._num(params, 'engaged_range_m', 9000.0))
+                lead_radius = self._num(params, 'lead_radius_m', 500.0)
+                reached_lead = self._past_tactic_point(entity, lead, lead_radius, pos)
+                if phase in ('start', 'advance'):
+                    if phase == 'start':
+                        phase = 'advance'
+                        self._log(tick, entity, role, phase, lead, reason='start')
+                    self.goal[entity] = lead
+                    self.speed[entity] = speed_advance
+                    if detected:
+                        phase, entered = 'withdraw', tick
+                        self._log(tick, entity, role, phase, withdraw_point,
+                                  reason='detection_range',
+                                  extra={'nearest_red_range_m': (
+                                             round(float(near), 1)
+                                             if math.isfinite(near) else None),
+                                         'detection_trigger_m': round(float(trigger), 1)})
+                    elif reached_lead:
+                        # Do not break off at the nominal lead point while
+                        # still outside red vision: continue toward the real
+                        # objective until the detection trigger fires.
+                        self.goal[entity] = objective
+                        self.speed[entity] = speed_advance
+                if phase == 'withdraw':
+                    self.goal[entity] = withdraw_point
+                    self.speed[entity] = self._hold_point_speed(entity, pos, withdraw_point, speed_withdraw, 'withdraw', entered)
+                    if tick - entered >= self._num(params, 'withdraw_ticks', 120):
+                        phase, entered = 'press', tick
+                        self._log(tick, entity, role, phase, objective,
+                                  reason='withdraw_done')
+                if phase == 'press':
+                    self.goal[entity] = objective
+                    self.speed[entity] = speed_press
+            elif behaviour == 'press':
                 if phase != 'press':
                     self._log(tick, entity, role, 'press', objective, reason='immediate_attack')
                     entered = tick

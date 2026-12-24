@@ -1,6 +1,6 @@
 # 本地选手接口
 
-六个示例都使用 `interception` 赛道。参赛程序控制红方，蓝方按本题对手配置运行。读取 `observation.observer_faction_id` 和 `observation.controlled_entity_ids` 确认当前请求授予的控制范围。
+九个示例都使用 `interception` 赛道。参赛程序控制红方，蓝方按本题对手配置运行。读取 `observation.observer_faction_id` 和 `observation.controlled_entity_ids` 确认当前请求授予的控制范围。
 
 程序通过 UTF-8 JSONL 通信。每次从 stdin 读一行请求，向 stdout 写一行回复并立即刷新。调试信息写 stderr。
 
