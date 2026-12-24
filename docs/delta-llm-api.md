@@ -119,6 +119,10 @@ delta-cli sandbox kill SANDBOX_ID
 
 ## 6. 调用模型 API
 
+**Serve Agent 内部调用 Delta 模型时，线上通信格式保持不变。** 赛前联调和正式比赛的 `/reset`、`/act` 成功响应只能包含 `protocol` 和 `batch`。请在服务内部或本地日志中记录模型用量，不要把模型响应中的 `usage` 随动作发送，即使其值为 `null` 或全零。
+
+本地 JSONL 评测的 API 组仍须逐拍返回累计 `usage`。两种接口的示例见[选手接口说明](participant-guide.md)。是否另行申报模型用量，以组委会通知为准。
+
 模型 API 的 Base URL 为 `https://delta-router.yangtzeailab.com/v1`。接口兼容 OpenAI Chat Completions，示例模型为 `DeepSeek-V4-Flash`。
 
 以下脚本使用 Python 标准库，无需额外安装依赖。保存为 `delta_call.py`：

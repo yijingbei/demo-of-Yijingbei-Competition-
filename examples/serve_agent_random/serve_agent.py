@@ -154,6 +154,12 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeError, ValueError, TimeoutError) as error:
             self.reply(400, {"error": str(error)})
             return
+        # Online action replies have a fixed schema, even for API-backed policies.
+        if kind in ("reset", "act"):
+            response = {
+                "protocol": response["protocol"],
+                "batch": response["batch"],
+            }
         self.reply(200, response)
 
 
@@ -165,7 +171,9 @@ def main():
     port = int(os.environ.get("OPENMD_AGENT_PORT", "8700"))
     with ThreadingHTTPServer((host, port), Handler) as httpd:
         httpd.resource_group = group
-        print(json.dumps({"listening": httpd.server_port, "resource_group": group}),
+        print(json.dumps({"listening": httpd.server_port, "resource_group": group,
+                          "note": "resource_group is startup configuration only. "
+                                  "/reset and /act replies contain only protocol and batch."}),
               file=sys.stderr, flush=True)
         httpd.serve_forever()
 

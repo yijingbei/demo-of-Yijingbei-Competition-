@@ -61,9 +61,13 @@
 
 ### 自定义参赛程序
 
-参赛程序用 UTF-8 JSONL 处理 `reset`、`act`、`close`。可先用最小程序验证接口，再参考 IE15 的独立基线程序替换决策逻辑。[选手接口](docs/participant-guide.md) · [最小程序](examples/minimal_agent.py) · [IE15 参考程序](examples/buoy_identify_reference.py)
+本地评测用 UTF-8 JSONL 处理 `reset`、`act`、`close`。本地 API 组仍须随每次动作回复提供累计 `usage`。可先用最小程序验证接口，再参考 IE15 的独立基线程序替换决策逻辑。[选手接口](docs/participant-guide.md) · [最小程序](examples/minimal_agent.py) · [IE15 参考程序](examples/buoy_identify_reference.py)
 
 ### HTTP 随机策略示例
+
+**线上联调和比赛时，`/reset`、`/act` 的 HTTP 200 响应只能包含 `protocol` 和 `batch` 两个顶层字段。** 即使策略调用 Delta 大模型，也不要附带 `usage` 或 `debug`。没有新动作时返回 `{"protocol":"openmd-competition@0.1","batch":null}`。
+
+已通过联调且服务运行正常的队伍无需升级或重新部署。旧版出现 `invalid_response` 时，请先[检查实际回包及启动配置](examples/serve_agent_random/README.md#排查-invalid_response)。本地 JSONL 的用量统计和校验保持不变。
 
 示例用 Python 标准库提供 `/healthz`、`/reset`、`/act` 和 `/close`，可在 CPU 沙箱运行，无需模型 API Key。当场景允许 `hold` 且观测中有可控单位时，示例在不发新指令和让一个可控单位保持之间随机选择。相同请求会得到相同选择。
 
