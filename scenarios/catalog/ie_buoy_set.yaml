@@ -877,3 +877,16 @@ resources:
       sensing_height_m:
         fidelity: UNVALIDATED_COMPETITION_ABSTRACTION
         source: Visible target height above platform position; independent of collision envelope.
+- schema_version: '2.0'
+  resource_type: environments
+  id: environment.coastal-fog.ie12-r08
+  version: 2.0.0
+  engine_compatibility: '>=2.0.0,<3.0.0'
+  model_id: models.formal-data@2.0.0
+  dependencies: []
+  content:
+    weather: rain_or_fog
+    visibility_scale: 0.45
+    sea_state: 4
+    sensor_range_multiplier: 0.55
+    sensor_detection_probability_multiplier: 0.7

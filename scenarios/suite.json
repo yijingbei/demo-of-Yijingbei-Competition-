@@ -6,8 +6,11 @@
     2,
     3,
     5,
+    6,
+    10,
     13,
-    15
+    15,
+    16
   ],
   "scenarios": [
     {
@@ -85,6 +88,44 @@
       "quality_status": "ie05_four_defender_uavs_pending_episode_validation",
       "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114.ie05-four-defender-uavs-20261114",
       "difficulty_focus": "多轴资源调度"
+    },
+    {
+      "id": "IE-06-DECOY-MIXED",
+      "track": "interception",
+      "difficulty": "standard",
+      "catalog": "ie_set",
+      "package": "scenarios/ie/ie-06-decoy-mixed",
+      "name": "真假威胁与诱导攻击",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "usv_stock2_configuration_pending_episode_validation",
+      "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
+      "difficulty_focus": "武装佯攻与主攻"
+    },
+    {
+      "id": "IE-10-DUAL-AXIS-PINCER",
+      "track": "interception",
+      "difficulty": "challenge",
+      "catalog": "ie_set",
+      "package": "scenarios/ie/ie-10-dual-axis-pincer",
+      "name": "双轴钳形夹击",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "usv_stock2_configuration_pending_episode_validation",
+      "revision": "virtual-competition-uav-speed-20261113.requested.energy-v1.ie-usv-stock2-ie03-four-20261114",
+      "difficulty_focus": "双轴夹击"
     },
     {
       "id": "IE-13-DEEP-STRIKE",
@@ -188,6 +229,27 @@
       "opponent_variant": "buoy_autonomous_v2",
       "revision": "autonomous-trajectory-v2",
       "difficulty_focus": "双方自主轨迹判断、真实误射与原IE防护"
+    },
+    {
+      "id": "IE-16-FOG-REIDENTIFICATION",
+      "track": "interception",
+      "difficulty": "challenge",
+      "catalog": "ie_buoy_set",
+      "package": "scenarios/ie/ie-16-fog-reidentification",
+      "name": "海雾中的持续识别与防护",
+      "faction_convention": {
+        "schema_version": "competition-factions@1",
+        "roles": {
+          "blue": "attacker",
+          "red": "defender",
+          "neutral": "noncombatant"
+        },
+        "participant_faction_id": "red"
+      },
+      "quality_status": "development_candidate_not_accepted",
+      "opponent_variant": "buoy_autonomous_v2",
+      "revision": "autonomous-trajectory-v2",
+      "difficulty_focus": "海雾、持续轨迹判断、局部相似运动与真实误射"
     }
   ]
 }

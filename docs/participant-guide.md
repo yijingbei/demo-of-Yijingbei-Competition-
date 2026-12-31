@@ -1,6 +1,6 @@
 # 选手接口
 
-九个示例都使用 `interception` 赛道。参赛程序控制红方，蓝方按本题对手配置运行。读取 `observation.observer_faction_id` 和 `observation.controlled_entity_ids` 确认当前请求授予的控制范围。
+十二个示例都使用 `interception` 赛道。参赛程序控制红方，蓝方按本题对手配置运行。读取 `observation.observer_faction_id` 和 `observation.controlled_entity_ids` 确认当前请求授予的控制范围。
 
 ## 线上 HTTP 联调与比赛
 
@@ -42,4 +42,4 @@ python run.py evaluate --scenario IE-01-SINGLE-TARGET --submission examples/subm
 
 生成的 `submission.json` 声明了 `team_id`、`track`、`resource_group`、`protocol`、`entrypoint` 与 `artifacts`。`entrypoint` 是可执行命令的参数数组，`artifacts` 以相对于清单目录的文件名为键、SHA-256 为值。更新程序后同步更新摘要。
 
-[minimal_agent.py](../examples/minimal_agent.py) 演示空动作响应。[IE15 参考程序](../examples/buoy_identify_reference.py) 演示如何把现有规则基线接到同一个 JSONL 接口。动作结构见 [引擎接口类型](../engine/source_codes/openmdbench/schemas/interface_v2.py)。
+[minimal_agent.py](../examples/minimal_agent.py) 演示空动作响应。[IE-15 参考程序](../examples/buoy_identify_reference.py) 和 [IE-16 参考程序](../examples/fog_identify_reference.py) 共用[轨迹判断程序](../examples/autonomous_surface_reference.py)，演示如何把规则基线接到同一个 JSONL 接口。动作结构见 [引擎接口类型](../engine/source_codes/openmdbench/schemas/interface_v2.py)。
